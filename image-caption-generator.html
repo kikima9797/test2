@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图片字幕生成工具</title>
+    <!-- 引入html2canvas库，用于将DOM转换为图片 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            text-align: center;
+            color: #4a5568;
+            margin-bottom: 30px;
+            font-size: 28px;
+            font-weight: 700;
+        }
+
+        .input-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .upload-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 2px dashed #e2e8f0;
+            border-radius: 10px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #f7fafc;
+        }
+
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #edf2f7;
+        }
+
+        .upload-area input[type="file"] {
+            display: none;
+        }
+
+        .upload-label {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #4a5568;
+            font-size: 16px;
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+            color: #667eea;
+        }
+
+        .image-preview {
+            max-width: 100%;
+            max-height: 300px;
+            margin-top: 20px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .text-section {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .text-section label {
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #4a5568;
+        }
+
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            resize: vertical;
+            font-family: inherit;
+            font-size: 14px;
+            line-height: 1.5;
+            transition: border-color 0.3s ease;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .generate-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 30px;
+        }
+
+        .generate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .generate-btn:active {
+            transform: translateY(0);
+        }
+
+        .result-section {
+            margin-top: 30px;
+        }
+
+        .result-section h2 {
+            font-size: 20px;
+            margin-bottom: 20px;
+            color: #4a5568;
+        }
+
+        .result-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            min-height: 200px;
+            padding: 20px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            background: #f7fafc;
+        }
+
+        .caption-image {
+            position: relative;
+            max-width: 100%;
+            margin-bottom: 20px;
+        }
+
+        .caption-image img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .caption-item {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .caption-text {
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 16px;
+            font-weight: 500;
+            margin-top: 10px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            max-width: 90%;
+            text-align: center;
+            word-wrap: break-word;
+        }
+
+        .stacked-images {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+
+        /* 完整原图样式 */
+        .full-image {
+            position: relative;
+            margin-bottom: -2px; /* 消除与截取区域的间隙 */
+            line-height: 0; /* 消除行高导致的间隙 */
+        }
+
+        .full-image img {
+            max-width: 300px;
+            height: auto;
+            display: block; /* 消除默认行内元素间隙 */
+            vertical-align: bottom; /* 确保底部对齐 */
+        }
+
+        /* 截取区域容器 */
+        .cropped-images {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 0;
+        }
+
+        /* 截取的图片底部区域 */
+        .cropped-image {
+            position: relative;
+            margin-top: 0; /* 与完整图片的margin-bottom配合消除间隙 */
+            width: 300px;
+            height: 30px; /* 字体高度(约14px) + 上下各0.5rem(8px*2) = 30px */
+            overflow: hidden;
+            line-height: 0; /* 消除行高导致的间隙 */
+        }
+
+        .cropped-image img {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            height: auto;
+            object-fit: cover;
+        }
+
+        /* 统一字幕样式 */
+        .full-caption,
+        .cropped-caption {
+            position: absolute;
+            z-index: 10;
+            color: white;
+            padding: 5px 10px;
+            font-weight: 500;
+            text-align: center;
+            max-width: 95%; /* 扩大字幕宽度 */
+            word-wrap: break-word;
+            white-space: normal;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+            box-sizing: border-box;
+            width: 95%; /* 设置固定宽度，确保自动折行 */
+        }
+
+        /* 完整图片的字幕位置 */
+        .full-caption {
+            /* bottom: 20px; */
+            height: 30px;
+            bottom: 0;
+            display: flex;
+            width: 100%;
+            justify-content: center;
+            align-items: center;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        /* 截取区域的字幕位置 */
+        .cropped-caption {
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        @media (max-width: 768px) {
+            .input-section {
+                grid-template-columns: 1fr;
+            }
+
+            .stacked-image img {
+                max-width: 200px;
+            }
+
+            .stacked-caption {
+                font-size: 12px;
+                padding: 6px 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>图片字幕生成工具</h1>
+        
+        <div class="input-section">
+            <div class="upload-area">
+                <input type="file" id="imageUpload" accept="image/*">
+                <label for="imageUpload" class="upload-label">
+                    <div class="upload-icon">📁</div>
+                    <span>点击或拖拽上传图片</span>
+                </label>
+                <img id="imagePreview" class="image-preview" alt="图片预览">
+            </div>
+            
+            <div style="display: flex; flex-direction: column; gap: 20px;">
+                <div class="text-section">
+                    <label for="captionText">输入字幕文本（每行一条）：</label>
+                    <textarea id="captionText" placeholder="请输入字幕文本，每行一条（每行建议不超过35个字符）..."></textarea>
+                </div>
+                
+                <!-- 字体设置控制面板 -->
+                <div class="font-settings" style="background: #f7fafc; padding: 20px; border-radius: 8px; border: 2px solid #e2e8f0;">
+                    <h3 style="margin-bottom: 15px; font-size: 16px; color: #4a5568;">字幕样式设置</h3>
+                    
+                    <!-- 字体大小设置 -->
+                    <div style="margin-bottom: 15px;">
+                        <label for="fontSize" style="display: block; margin-bottom: 5px; font-weight: 500; color: #4a5568;">字体大小：<span id="fontSizeValue">14</span>px</label>
+                        <input type="range" id="fontSize" min="10" max="24" value="14" step="1" style="width: 100%;">
+                    </div>
+                    
+                    <!-- 字体颜色设置 -->
+                    <div style="margin-bottom: 15px;">
+                        <label for="fontColor" style="display: block; margin-bottom: 5px; font-weight: 500; color: #4a5568;">字体颜色：</label>
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <input type="color" id="fontColor" value="#ffffff" style="width: 50px; height: 30px; border: none; border-radius: 4px; cursor: pointer;">
+                            <input type="text" id="fontColorText" value="#ffffff" style="flex: 1; padding: 5px 10px; border: 1px solid #e2e8f0; border-radius: 4px; font-family: monospace;">
+                        </div>
+                    </div>
+                    
+                    <!-- 阴影效果设置 -->
+                    <div style="margin-bottom: 10px;">
+                        <label style="display: flex; align-items: center; gap: 10px; font-weight: 500; color: #4a5568;">
+                            <input type="checkbox" id="shadowEnabled" checked style="width: 16px; height: 16px;">
+                            <span>启用文字阴影</span>
+                        </label>
+                    </div>
+                    
+                    <!-- 阴影强度设置 -->
+                    <div id="shadowIntensity" style="margin-bottom: 10px; display: block;">
+                        <label for="shadowBlur" style="display: block; margin-bottom: 5px; font-weight: 500; color: #4a5568;">阴影强度：<span id="shadowBlurValue">2</span>px</label>
+                        <input type="range" id="shadowBlur" min="1" max="5" value="2" step="0.5" style="width: 100%;">
+                    </div>
+                </div>
+                
+                <!-- 水印设置 -->
+                <div class="font-settings" style="background: #f7fafc; padding: 20px; border-radius: 8px; border: 2px solid #e2e8f0;">
+                    <h3 style="margin-bottom: 15px; font-size: 16px; color: #4a5568;">水印设置</h3>
+                    
+                    <!-- 水印文本输入 -->
+                    <div style="margin-bottom: 15px;">
+                        <label for="watermarkText" style="display: block; margin-bottom: 5px; font-weight: 500; color: #4a5568;">水印文本：</label>
+                        <input type="text" id="watermarkText" placeholder="输入水印文本" value="Sample Watermark" style="width: 100%; padding: 10px; border: 2px solid #e2e8f0; border-radius: 8px; font-family: inherit;">
+                    </div>
+                    
+                    <!-- 水印字体大小 -->
+                    <div style="margin-bottom: 15px;">
+                        <label for="watermarkSize" style="display: block; margin-bottom: 5px; font-weight: 500; color: #4a5568;">水印大小：<span id="watermarkSizeValue">12</span>px</label>
+                        <input type="range" id="watermarkSize" min="8" max="20" value="12" step="1" style="width: 100%;">
+                    </div>
+                    
+                    <!-- 水印透明度 -->
+                    <div style="margin-bottom: 15px;">
+                        <label for="watermarkOpacity" style="display: block; margin-bottom: 5px; font-weight: 500; color: #4a5568;">水印透明度：<span id="watermarkOpacityValue">0.5</span></label>
+                        <input type="range" id="watermarkOpacity" min="0.1" max="1" value="0.5" step="0.1" style="width: 100%;">
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div style="display: flex; gap: 10px; margin-bottom: 30px;">
+            <button class="generate-btn" onclick="generateCaptions()">生成字幕图片</button>
+            <button id="downloadBtn" class="generate-btn" onclick="downloadResult()" style="display: none; background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);">下载图片</button>
+        </div>
+        
+        <div class="result-section">
+            <h2>生成结果</h2>
+            <div id="resultContainer" class="result-container">
+                <p>点击生成按钮查看结果</p>
+            </div>
+        </div>
+        
+        <!-- Canvas用于将DOM转换为图片 -->
+        <canvas id="canvas" style="display: none;"></canvas>
+    </div>
+
+    <script>
+        let uploadedImage = null;
+        
+        // 字体设置默认值
+        const fontSettings = {
+            fontSize: 14,
+            fontColor: '#ffffff',
+            shadowEnabled: true,
+            shadowBlur: 2
+        };
+        
+        // 水印设置默认值
+        const watermarkSettings = {
+            text: 'Sample Watermark',
+            size: 12,
+            opacity: 0.5
+        };
+        
+        // 图片上传预览
+        document.getElementById('imageUpload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const preview = document.getElementById('imagePreview');
+                    preview.src = event.target.result;
+                    preview.style.display = 'block';
+                    uploadedImage = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        // 字体大小设置
+        document.getElementById('fontSize').addEventListener('input', function(e) {
+            const value = parseInt(e.target.value);
+            fontSettings.fontSize = value;
+            document.getElementById('fontSizeValue').textContent = value;
+        });
+        
+        // 字体颜色设置 - 颜色选择器
+        document.getElementById('fontColor').addEventListener('input', function(e) {
+            const value = e.target.value;
+            fontSettings.fontColor = value;
+            document.getElementById('fontColorText').value = value;
+        });
+        
+        // 字体颜色设置 - 文本输入
+        document.getElementById('fontColorText').addEventListener('input', function(e) {
+            const value = e.target.value;
+            // 简单验证颜色格式
+            if (/^#[0-9A-Fa-f]{6}$/.test(value)) {
+                fontSettings.fontColor = value;
+                document.getElementById('fontColor').value = value;
+            }
+        });
+        
+        // 阴影开关设置
+        document.getElementById('shadowEnabled').addEventListener('change', function(e) {
+            const value = e.target.checked;
+            fontSettings.shadowEnabled = value;
+            document.getElementById('shadowIntensity').style.display = value ? 'block' : 'none';
+        });
+        
+        // 阴影强度设置
+        document.getElementById('shadowBlur').addEventListener('input', function(e) {
+            const value = parseFloat(e.target.value);
+            fontSettings.shadowBlur = value;
+            document.getElementById('shadowBlurValue').textContent = value;
+        });
+        
+        // 水印文本设置
+        document.getElementById('watermarkText').addEventListener('input', function(e) {
+            watermarkSettings.text = e.target.value;
+        });
+        
+        // 水印大小设置
+        document.getElementById('watermarkSize').addEventListener('input', function(e) {
+            const value = parseInt(e.target.value);
+            watermarkSettings.size = value;
+            document.getElementById('watermarkSizeValue').textContent = value;
+        });
+        
+        // 水印透明度设置
+        document.getElementById('watermarkOpacity').addEventListener('input', function(e) {
+            const value = parseFloat(e.target.value);
+            watermarkSettings.opacity = value;
+            document.getElementById('watermarkOpacityValue').textContent = value;
+        });
+        
+        function generateCaptions() {
+            if (!uploadedImage) {
+                alert('请先上传图片！');
+                return;
+            }
+            
+            const text = document.getElementById('captionText').value;
+            if (!text.trim()) {
+                alert('请输入字幕文本！');
+                return;
+            }
+            
+            // 按行分割文本，去除空行
+            const lines = text.split('\n').filter(line => line.trim() !== '');
+            if (lines.length === 0) {
+                alert('请输入有效的字幕文本！');
+                return;
+            }
+            
+            // 检查每行字幕的字符数，超过限制则提示用户
+            const maxChars = 32; // 最大允许字符数
+            const longLines = [];
+            
+            lines.forEach((line, index) => {
+                const trimmedLine = line.trim();
+                if (trimmedLine.length > maxChars) {
+                    longLines.push(index + 1); // 行号从1开始计数
+                }
+            });
+            
+            const resultContainer = document.getElementById('resultContainer');
+            resultContainer.innerHTML = '';
+            
+            // 创建叠放效果容器
+            const stackedContainer = document.createElement('div');
+            stackedContainer.className = 'stacked-images';
+            
+            // 创建完整原图
+            const fullImageContainer = document.createElement('div');
+            fullImageContainer.className = 'full-image';
+            
+            const fullImg = document.createElement('img');
+            fullImg.src = uploadedImage;
+            
+            // 为完整图片添加第一个字幕
+            const fullCaption = document.createElement('div');
+            fullCaption.className = 'full-caption';
+            fullCaption.innerHTML = lines[0].trim();
+            
+            // 应用字体设置
+            fullCaption.style.fontSize = `${fontSettings.fontSize}px`;
+            fullCaption.style.color = fontSettings.fontColor;
+            if (fontSettings.shadowEnabled) {
+                fullCaption.style.textShadow = `1px 1px ${fontSettings.shadowBlur}px rgba(0, 0, 0, 0.5)`;
+            } else {
+                fullCaption.style.textShadow = 'none';
+            }
+            
+            // 添加水印到完整图片
+            const fullWatermark = document.createElement('div');
+            fullWatermark.textContent = watermarkSettings.text;
+            fullWatermark.style.position = 'absolute';
+            fullWatermark.style.top = '10px';
+            fullWatermark.style.right = '10px';
+            fullWatermark.style.fontSize = `${watermarkSettings.size}px`;
+            fullWatermark.style.color = `rgba(255, 255, 255, ${watermarkSettings.opacity})`;
+            fullWatermark.style.fontWeight = '500';
+            fullWatermark.style.zIndex = '20';
+            fullWatermark.style.textShadow = `1px 1px 2px rgba(0, 0, 0, 0.3)`;
+            fullWatermark.style.pointerEvents = 'none'; // 防止水印影响交互
+            
+            fullImageContainer.appendChild(fullImg);
+            fullImageContainer.appendChild(fullCaption);
+            fullImageContainer.appendChild(fullWatermark);
+            stackedContainer.appendChild(fullImageContainer);
+            
+            // 创建截取区域容器
+            const croppedContainer = document.createElement('div');
+            croppedContainer.className = 'cropped-images';
+            
+            // 为剩余每行文本创建截取的图片底部区域
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line === '') continue;
+                
+                const croppedImageContainer = document.createElement('div');
+                croppedImageContainer.className = 'cropped-image';
+                
+                // 调整截取区域高度，字体高度 + 上下各0.5rem
+                croppedImageContainer.style.height = '30px';
+                
+                const croppedImg = document.createElement('img');
+                croppedImg.src = uploadedImage;
+                
+                const croppedCaption = document.createElement('div');
+                croppedCaption.className = 'cropped-caption';
+                croppedCaption.textContent = line;
+                
+                // 应用字体设置
+                let fontSize = fontSettings.fontSize;
+                
+                // 根据截取区域数量微调字体大小
+                if (lines.length > 5) {
+                    fontSize = Math.max(12, fontSize - 1);
+                }
+                if (lines.length > 10) {
+                    fontSize = Math.max(10, fontSize - 2);
+                }
+                
+                croppedCaption.style.fontSize = `${fontSize}px`;
+                croppedCaption.style.color = fontSettings.fontColor;
+                if (fontSettings.shadowEnabled) {
+                    croppedCaption.style.textShadow = `1px 1px ${fontSettings.shadowBlur}px rgba(0, 0, 0, 0.5)`;
+                } else {
+                    croppedCaption.style.textShadow = 'none';
+                }
+                
+                croppedImageContainer.appendChild(croppedImg);
+                croppedImageContainer.appendChild(croppedCaption);
+                croppedContainer.appendChild(croppedImageContainer);
+            }
+            
+            stackedContainer.appendChild(croppedContainer);
+            
+            resultContainer.appendChild(stackedContainer);
+            
+            // 显示下载按钮
+            document.getElementById('downloadBtn').style.display = 'inline-block';
+            
+            // 生成后检查，若有长字幕则提示用户
+            if (longLines.length > 0) {
+                // 使用setTimeout确保DOM已渲染
+                setTimeout(() => {
+                    alert(`提示：第 ${longLines.join(', ')} 行字幕可能无法在图片中完整显示。\n建议：\n1. 每行字幕不超过28个字符\n2. 避免使用过长单词\n3. 尝试换行或简化内容`);
+                    
+                    // 为长字幕添加视觉标记
+                    const allCaptions = document.querySelectorAll('.full-caption, .cropped-caption');
+                    longLines.forEach(lineNum => {
+                        if (allCaptions[lineNum - 1]) {
+                            allCaptions[lineNum - 1].style.border = '2px dashed rgba(255, 255, 0, 0.8)';
+                            allCaptions[lineNum - 1].style.padding = '3px 8px';
+                        }
+                    });
+                }, 100);
+            }
+        }
+        
+        // 下载结果为图片
+        function downloadResult() {
+            const resultElement = document.querySelector('.stacked-images');
+            if (!resultElement) {
+                alert('请先生成字幕图片！');
+                return;
+            }
+            
+            // 使用html2canvas将DOM转换为图片
+            html2canvas(resultElement, {
+                scale: 2, // 提高图片质量
+                useCORS: true, // 允许跨域图片
+                backgroundColor: null, // 透明背景
+                logging: false
+            }).then(canvas => {
+                // 创建下载链接
+                const link = document.createElement('a');
+                link.download = 'caption-image-' + new Date().getTime() + '.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            }).catch(error => {
+                console.error('下载失败：', error);
+                alert('图片下载失败，请重试！');
+            });
+        }
+    </script>
+</body>
+</html>
